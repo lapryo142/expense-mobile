@@ -77,27 +77,32 @@ async function boot(browser,{width=390,height=844,date='2026-10-28T10:00:00+07:0
 (async()=>{
  for(const engine of [chromium,webkit]){
   let browser;try{browser=await engine.launch({headless:true,...(engine===chromium&&process.env.CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox','--disable-dev-shm-usage']}: {})})}catch(e){if(engine===webkit&&!process.env.REQUIRE_WEBKIT){console.log('WebKit unavailable:',e.message.split('\n')[0]);continue}throw e}
+  {
+   const {page,errors}=await boot(browser);
+   await page.locator('#statsTab').click();
+   const monthSelect=page.locator('#overviewMonth');
+   assert.equal(await monthSelect.inputValue(),'2026-10');
+   assert.equal(await monthSelect.locator('option').first().getAttribute('value'),'2026-10');
+   assert.equal(await monthSelect.locator('option').last().getAttribute('value'),'2025-01');
+   await monthSelect.selectOption('2026-09');
+   const septemberCategory=page.locator('#categoryChart [data-chart-category]');
+   await septemberCategory.waitFor({state:'visible'});
+   assert.match(await septemberCategory.innerText(),/70\.000/);
+   await septemberCategory.click();
+   assert.match(await page.locator('#categoryResult .categoryTxName').innerText(),/Ăn trưa/);
+   await page.locator('#categoryBack').click();
+   await page.locator('[data-overview-mode="year"]').click();
+   await monthSelect.waitFor({state:'hidden'});
+   await page.locator('.annualBar').first().waitFor({state:'visible'});
+   await page.locator('[data-overview-mode="month"]').click();
+   assert.equal(await monthSelect.inputValue(),'2026-09');
+   await page.locator('#historyTab').click();
+   assert.match(await page.locator('#periodLabel').innerText(),/10 · 2026/);
+   assert.deepEqual(errors,[]);
+   await page.close();
+   console.log('Statistics month picker: PASS');
+  }
   const {page,errors}=await boot(browser);
-  await page.locator('#statsTab').click();
-  const monthSelect=page.locator('#overviewMonth');
-  assert.equal(await monthSelect.inputValue(),'2026-10');
-  assert.equal(await monthSelect.locator('option').first().getAttribute('value'),'2026-10');
-  assert.equal(await monthSelect.locator('option').last().getAttribute('value'),'2025-01');
-  await monthSelect.selectOption('2026-09');
-  const septemberCategory=page.locator('#categoryChart [data-chart-category]');
-  await septemberCategory.waitFor({state:'visible'});
-  assert.match(await septemberCategory.innerText(),/70\.000/);
-  await septemberCategory.click();
-  assert.match(await page.locator('#categoryResult .categoryTxName').innerText(),/Ăn trưa/);
-  await page.locator('#categoryBack').click();
-  await page.locator('[data-overview-mode="year"]').click();
-  await monthSelect.waitFor({state:'hidden'});
-  await page.locator('.annualBar').first().waitFor({state:'visible'});
-  await page.locator('[data-overview-mode="month"]').click();
-  assert.equal(await monthSelect.inputValue(),'2026-09');
-  await page.locator('#historyTab').click();
-  assert.match(await page.locator('#periodLabel').innerText(),/10 · 2026/);
-  console.log('Statistics month picker: PASS');
   await page.locator('#addBtn').click();assert.equal(await page.locator('#amount').evaluate(e=>e===document.activeElement),false);
   assert.equal(await page.locator('#saveTx').isVisible(),true);assert.equal(await page.locator('#saveTx').isEnabled(),false);
   for(const key of ['5','0','0','0','0'])await page.locator(`#keypad [data-key="${key}"]`).click();await page.locator('#keypad [data-key="backspace"]').click();await page.locator('#keypad [data-key="0"]').click();assert.equal(await page.locator('#amount').inputValue(),'50.000');
