@@ -81,6 +81,12 @@ async function boot(browser,{width=390,height=844,date='2026-10-28T10:00:00+07:0
    const {page,errors}=await boot(browser);
    await page.locator('#statsTab').click();
    const monthSelect=page.locator('#overviewMonth');
+   const monthTab=page.locator('#overviewMonthTab');
+   const yearTab=page.locator('[data-overview-mode="year"]');
+   assert.equal(await page.locator('.overviewSwitch #overviewMonth').count(),1);
+   assert.equal(await monthTab.isVisible(),false);
+   const [monthBox,yearBox]=await Promise.all([monthSelect.boundingBox(),yearTab.boundingBox()]);
+   assert.ok(Math.abs(monthBox.y-yearBox.y)<1);
    assert.equal(await monthSelect.inputValue(),'2026-10');
    assert.equal(await monthSelect.locator('option').first().getAttribute('value'),'2026-10');
    assert.equal(await monthSelect.locator('option').last().getAttribute('value'),'2025-01');
@@ -93,9 +99,11 @@ async function boot(browser,{width=390,height=844,date='2026-10-28T10:00:00+07:0
    await page.locator('#categoryBack').click();
    await page.locator('[data-overview-mode="year"]').click();
    await monthSelect.waitFor({state:'hidden'});
+   assert.equal(await monthTab.isVisible(),true);
    await page.locator('.annualBar').first().waitFor({state:'visible'});
    await page.locator('[data-overview-mode="month"]').click();
    assert.equal(await monthSelect.inputValue(),'2026-09');
+   assert.equal(await monthSelect.evaluate(el=>el===document.activeElement),true);
    await page.locator('#historyTab').click();
    assert.match(await page.locator('#periodLabel').innerText(),/10 · 2026/);
    assert.deepEqual(errors,[]);
@@ -270,7 +278,7 @@ async function boot(browser,{width=390,height=844,date='2026-10-28T10:00:00+07:0
   {
    const {page:p,errors:e}=await boot(browser);await p.waitForFunction(()=>document.getElementById('historyTotal').textContent.includes('300.000'));
    await p.locator('#statsTab').click();await p.locator('[data-overview-mode="year"]').click();await p.locator('#historyTab').click();await p.locator('#statsTab').click();
-   assert.equal(await p.locator('[data-overview-mode="month"]').getAttribute('aria-pressed'),'true');assert.equal(await p.locator('#overviewMonth').inputValue(),'2026-10');
+   assert.equal(await p.locator('#overviewMonth').isVisible(),true);assert.equal(await p.locator('#overviewMonth').inputValue(),'2026-10');
    await p.locator('[data-overview-mode="year"]').click();await p.locator('.annualMonthList [data-month-detail="9"]').click();assert.equal(await p.locator('#overviewMonth').inputValue(),'2026-09');
    await p.locator('#addBtn').click();await p.locator('#statsTab').click();assert.equal(await p.locator('#overviewMonth').inputValue(),'2026-10');
    assert.equal(await p.locator('#annualMonthBack').isVisible(),false);assert.equal(await p.locator('.summaryPanel').evaluate(el=>el.scrollTop),0);
@@ -412,7 +420,7 @@ async function boot(browser,{width=390,height=844,date='2026-10-28T10:00:00+07:0
    await p.locator('#annualCategoryChart [data-chart-category]').first().click();assert.equal(await p.locator('#categoryOverlay').isVisible(),true);assert.match(await p.locator('#categoryResult').innerText(),/Ăn trưa/);await p.locator('#categoryBack').click();await p.waitForTimeout(150);
    await p.locator('.annualBar[data-annual-month="9"]').click();assert.match(await p.locator('#annualBreakdown .statValue').first().innerText(),/450.000/);assert.match(await p.locator('.annualChartHint').innerText(),/Chạm một tháng/);assert.equal(await p.locator('.annualBar[aria-pressed="true"]').count(),0);
    await p.locator('.annualBar[data-annual-month="2"]').click();assert.match(await p.locator('#annualCategoryChart').innerText(),/Chưa có khoản chi/);await p.locator('.annualBar[data-annual-month="2"]').click();
-   await p.locator('.annualMonthList [data-month-detail="9"]').click();await p.waitForFunction(()=>document.querySelector('#overviewStats .statValue')?.textContent.includes('70.000'));assert.equal(await p.locator('[data-overview-mode="month"]').getAttribute('aria-pressed'),'true');assert.equal(await p.locator('#overviewMonth').inputValue(),'2026-09');await p.locator('#categoryChart [data-chart-category]').first().click();assert.equal(await p.locator('#categoryOverlay').isVisible(),true);await p.locator('#categoryBack').click();await p.waitForTimeout(150);await p.locator('#annualMonthBack').click();await p.locator('.annualBar').first().waitFor({state:'visible'});assert.equal(await p.locator('[data-overview-mode="year"]').getAttribute('aria-pressed'),'true');assert.deepEqual(await p.evaluate(()=>({year:currentYear,month:current,inserts:fixture.inserts.length})),before);await p.screenshot({path:'/tmp/happy-year-inline.png'});
+   await p.locator('.annualMonthList [data-month-detail="9"]').click();await p.waitForFunction(()=>document.querySelector('#overviewStats .statValue')?.textContent.includes('70.000'));assert.equal(await p.locator('#overviewMonth').isVisible(),true);assert.equal(await p.locator('#overviewMonth').inputValue(),'2026-09');await p.locator('#categoryChart [data-chart-category]').first().click();assert.equal(await p.locator('#categoryOverlay').isVisible(),true);await p.locator('#categoryBack').click();await p.waitForTimeout(150);await p.locator('#annualMonthBack').click();await p.locator('.annualBar').first().waitFor({state:'visible'});assert.equal(await p.locator('[data-overview-mode="year"]').getAttribute('aria-pressed'),'true');assert.deepEqual(await p.evaluate(()=>({year:currentYear,month:current,inserts:fixture.inserts.length})),before);await p.screenshot({path:'/tmp/happy-year-inline.png'});
    await p.locator('.annualMonthList [data-month-detail="9"]').click();await p.locator('#annualMonthBack').waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#overviewStats .statValue')?.textContent.includes('70.000'));
    const edge=async(dx,{cancel=false,dy=0,startX=3}={})=>p.locator('#summaryOverlay .summaryPanel').evaluate((el,{dx,cancel,dy,startX})=>{el.scrollTop=0;const send=(type,x,y)=>el.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,touches:['touchend','touchcancel'].includes(type)?[]:[new Touch({identifier:2,target:el,clientX:x,clientY:y})]}));send('touchstart',startX,180);send('touchmove',startX+dx,180+dy);send(cancel?'touchcancel':'touchend',startX+dx,180+dy)},{dx,cancel,dy,startX});
    await edge(40);await p.waitForTimeout(220);assert.equal(await p.locator('#annualMonthBack').isVisible(),true);assert.equal(await p.locator('#overviewMonth').inputValue(),'2026-09');
