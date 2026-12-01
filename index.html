@@ -266,9 +266,14 @@ html[data-theme="light"] :is(#historyTotal,.txAmt.inc,.searchResultAmount.inc){c
 .settingsSwitch:disabled{opacity:.5}
 .settingsSwitch:focus-visible{outline:2px solid var(--stats-accent);outline-offset:4px}
 .overviewMonthControl{position:relative;min-width:0}
-.overviewMonthControl select{appearance:none;-webkit-appearance:none;width:100%;min-height:44px;padding:8px 22px 8px 8px;background:var(--text);color:var(--bg);border:0;border-radius:999px;font:inherit;font-size:15px;font-weight:700;text-align:center;text-align-last:center;text-overflow:ellipsis;cursor:pointer}
-.overviewMonthControl svg{position:absolute;right:8px;top:50%;width:12px;height:12px;transform:translateY(-50%);fill:none;stroke:var(--bg);stroke-width:2;pointer-events:none}
-.overviewMonthControl select:focus-visible{outline:2px solid var(--stats-accent);outline-offset:2px}
+#overviewMonthTab{width:100%;min-height:44px;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#overviewMonthTab svg{width:12px;height:12px;margin-left:5px;fill:none;stroke:currentColor;stroke-width:2;vertical-align:middle}
+#overviewMonthTab[aria-pressed="false"] svg{display:none}
+#overviewMonthTab:focus-visible{outline:2px solid var(--stats-accent);outline-offset:2px}
+#overviewMonthMenu{background:var(--card);border-color:var(--line);overscroll-behavior:contain}
+#overviewMonthMenu .periodOption{border-radius:10px;color:var(--text);text-align:left}
+#overviewMonthMenu .periodOption.active{background:var(--text);color:var(--bg)}
+#overviewMonthMenu .periodOption:focus-visible{outline:2px solid var(--stats-accent);outline-offset:-2px}
 </style></head>
 <body>
 <div id="pullRefresh" class="pullRefresh">↓ Kéo xuống để làm mới</div>
@@ -373,8 +378,10 @@ html[data-theme="light"] :is(#historyTotal,.txAmt.inc,.searchResultAmount.inc){c
     <div class="panelHead"><h2>Thống kê</h2><div class="panelTools"><button type="button" class="settingsOpen headerBtn" aria-label="Mở cài đặt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18"/><circle cx="9" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg></button><button id="closeSummary" class="closeBtn hidden">Đóng</button></div></div>
     <button id="annualMonthBack" type="button" class="annualMonthBack hidden">‹ <span>Thống kê năm</span></button>
     <div class="overviewSwitch" role="group" aria-label="Khoảng thời gian thống kê">
-      <button id="overviewMonthTab" class="hidden" type="button" data-overview-mode="month" aria-pressed="true">Tháng</button>
-      <div id="overviewMonthControl" class="overviewMonthControl"><select id="overviewMonth" aria-label="Tháng"></select><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></div>
+      <div id="overviewMonthControl" class="overviewMonthControl">
+        <button id="overviewMonthTab" type="button" data-overview-mode="month" aria-pressed="true" aria-expanded="false" aria-controls="overviewMonthMenu" aria-keyshortcuts="ArrowDown" title="Nhấn giữ hoặc nhấn phím mũi tên xuống để chọn tháng"><span id="overviewMonthLabel">Tháng</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></button>
+        <div id="overviewMonthMenu" class="periodMenu" role="group" aria-label="Chọn tháng"></div>
+      </div>
       <button type="button" data-overview-mode="year" aria-pressed="false">Năm</button>
     </div>
     <section id="annualOverview" class="yearOverview hidden" aria-label="Thống kê năm"><div class="annualYearControl"><button id="annualPreviousYear" type="button" aria-label="Năm trước">‹</button><select id="annualYearSelect" aria-label="Chọn năm"></select><button id="annualNextYear" type="button" aria-label="Năm sau">›</button></div><div id="annualContent"></div></section>
@@ -903,18 +910,91 @@ function syncOverviewMode(){
  document.querySelector('#summaryOverlay .summaryPanel').classList.toggle('yearMode',overviewMode==='year');
  $('annualMonthBack').classList.toggle('hidden',overviewMode!=='month'||!annualDrilldownMonth);
  $('annualOverview').classList.toggle('hidden',overviewMode!=='year');
- $('overviewMonthTab').classList.toggle('hidden',overviewMode==='month');
- $('overviewMonthControl').classList.toggle('hidden',overviewMode!=='month');
+ if(overviewMode==='year'){
+   closeOverviewMonthMenu();
+   $('overviewMonthLabel').textContent='Tháng';
+ }
  document.querySelectorAll('[data-overview-mode]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.overviewMode===overviewMode)));
 }
-function renderOverviewMonthOptions(){
- const select=$('overviewMonth'),value=select.value,locale=HappyI18n.locale();
- const format=new Intl.DateTimeFormat(locale,{month:locale==='en-US'?'short':'long'});
- select.replaceChildren(...availableMonths().map(({year,month})=>{
-   const name=format.format(new Date(year,month-1,1));
-   return new Option(`${name[0].toLocaleUpperCase(locale)}${name.slice(1)} · ${year}`,periodId(year,month));
+function overviewMonthName(year,month){
+ const locale=HappyI18n.locale();
+ const name=new Intl.DateTimeFormat(locale,{month:locale==='en-US'?'short':'long'}).format(new Date(year,month-1,1));
+ return `${name[0].toLocaleUpperCase(locale)}${name.slice(1)} · ${year}`;
+}
+function setOverviewMonthLabel(year,month){
+ $('overviewMonthTab').dataset.period=periodId(year,month);
+ $('overviewMonthLabel').textContent=overviewMonthName(year,month);
+}
+function closeOverviewMonthMenu(){
+ $('overviewMonthMenu').classList.remove('open');
+ $('overviewMonthTab').setAttribute('aria-expanded','false');
+}
+function openOverviewMonthMenu(){
+ if(!$('summaryOverlay').classList.contains('open'))return;
+ if(overviewMode==='year'){
+   overviewMode='month';
+   annualDrilldownMonth=null;
+   renderMonthlyOverview();
+ }
+ const tab=$('overviewMonthTab'),menu=$('overviewMonthMenu');
+ menu.replaceChildren(...availableMonths().map(({year,month})=>{
+   const option=document.createElement('button');
+   const selected=periodId(year,month)===tab.dataset.period;
+   option.type='button';
+   option.className='periodOption';
+   option.classList.toggle('active',selected);
+   option.setAttribute('aria-pressed',String(selected));
+   option.textContent=overviewMonthName(year,month);
+   option.addEventListener('click',()=>{
+     overviewPeriod={year,month};
+     annualDrilldownMonth=null;
+     closeOverviewMonthMenu();
+     renderMonthlyOverview();
+     tab.focus({preventScroll:true});
+   });
+   return option;
  }));
- if(value)select.value=value;
+ menu.classList.add('open');
+ tab.setAttribute('aria-expanded','true');
+ (menu.querySelector('.active')||menu.firstElementChild)?.focus();
+}
+function bindOverviewMonthPicker(){
+ const tab=$('overviewMonthTab'),control=$('overviewMonthControl');
+ let press=null;
+ function cancelPress(){
+   clearTimeout(press?.timer);
+   press=null;
+ }
+ tab.addEventListener('pointerdown',event=>{
+   if(!event.isPrimary||event.button!==0)return;
+   cancelPress();
+   press={x:event.clientX,y:event.clientY,timer:setTimeout(()=>{
+     press=null;
+     openOverviewMonthMenu();
+   },500)};
+ });
+ tab.addEventListener('pointermove',event=>{
+   if(press&&Math.hypot(event.clientX-press.x,event.clientY-press.y)>10)cancelPress();
+ });
+ for(const type of ['pointerup','pointercancel','pointerleave'])tab.addEventListener(type,cancelPress);
+ tab.addEventListener('contextmenu',event=>event.preventDefault());
+ tab.addEventListener('keydown',event=>{
+   if(event.key!=='ArrowDown')return;
+   event.preventDefault();
+   if(!event.repeat)openOverviewMonthMenu();
+ });
+ control.addEventListener('keydown',event=>{
+   if(event.key!=='Escape'||tab.getAttribute('aria-expanded')!=='true')return;
+   event.preventDefault();
+   closeOverviewMonthMenu();
+   tab.focus({preventScroll:true});
+ });
+ control.addEventListener('focusout',event=>{
+   if(event.relatedTarget&&!control.contains(event.relatedTarget))closeOverviewMonthMenu();
+ });
+ document.addEventListener('click',event=>{
+   if(!control.contains(event.target))closeOverviewMonthMenu();
+ });
 }
 async function renderMonthlyOverview(){
  syncOverviewMode();
@@ -967,20 +1047,30 @@ function changeAnnualYear(direction){
  const years=[...$('annualYearSelect').options].map(option=>Number(option.value)).sort((a,b)=>a-b),index=years.indexOf(annualYear),next=years[index+direction];if(next){annualYear=next;annualSelectedMonth=null;drawAnnualOverview()}
 }
 (function bindYearAndLanguageControls(){
- document.querySelectorAll('[data-overview-mode]').forEach(button=>button.addEventListener('click',()=>{if(button.dataset.overviewMode==='year'&&overviewMode!=='year'&&!annualDrilldownMonth){annualYear=overviewPeriod?.year??currentYear;annualSelectedMonth=null}annualDrilldownMonth=null;overviewMode=button.dataset.overviewMode;closeCategory();renderMonthlyOverview();if(overviewMode==='month')$('overviewMonth').focus({preventScroll:true})}));
- $('overviewMonth').addEventListener('change',event=>{
-   const [year,month]=event.target.value.split('-').map(Number);
-   overviewPeriod={year,month};
+ bindOverviewMonthPicker();
+ document.querySelectorAll('[data-overview-mode]').forEach(button=>button.addEventListener('click',()=>{
+   const mode=button.dataset.overviewMode;
+   if(overviewMode===mode)return;
+   if(mode==='year'&&!annualDrilldownMonth){
+     annualYear=overviewPeriod?.year??currentYear;
+     annualSelectedMonth=null;
+   }
    annualDrilldownMonth=null;
+   overviewMode=mode;
+   closeCategory();
    renderMonthlyOverview();
- });
+ }));
  $('annualMonthBack').addEventListener('click',returnToAnnualOverview);
  $('annualYearSelect').addEventListener('change',()=>{annualYear=Number($('annualYearSelect').value);annualSelectedMonth=null;drawAnnualOverview()});
  $('annualPreviousYear').addEventListener('click',()=>changeAnnualYear(-1));$('annualNextYear').addEventListener('click',()=>changeAnnualYear(1));
  $('languageSelect').value=HappyI18n.getLanguage();$('languageSelect').addEventListener('change',()=>HappyI18n.setLanguage($('languageSelect').value));
  window.addEventListener('happy-language-change',()=>{
   document.querySelectorAll('.txDate[data-date]').forEach(label=>label.textContent=historyDateLabel(label.dataset.date));
-  renderOverviewMonthOptions();
+  closeOverviewMonthMenu();
+  if(overviewMode==='month'){
+    const [year,month]=$('overviewMonthTab').dataset.period?.split('-').map(Number)??[currentYear,current];
+    setOverviewMonthLabel(year,month);
+  }
   if(overviewMode==='year'&&annualRows)drawAnnualOverview();
   if($('editTxOverlay').classList.contains('open'))updateEditDate();
   updateNoteWidth();
@@ -989,7 +1079,7 @@ function changeAnnualYear(direction){
 async function renderMonthDetails(reportYear=currentYear,reportMonth=current){
   const currentYear=reportYear,current=reportMonth,request=++monthlyDetailRequest;
   const requestedYear=currentYear,requestedMonth=current;
-  $('overviewMonth').value=periodId(currentYear,current);
+  setOverviewMonthLabel(currentYear,current);
   const cached=cachedOverviewLedger(currentYear,current);
   if(!cached){
    $('overviewStats').innerHTML='<div class="overviewLoading">Đang tính thống kê…</div>';
@@ -1209,10 +1299,10 @@ function bindPullToClose(overlayId,panelSelector){
     if(closeTimer){clearTimeout(closeTimer);closeTimer=null}
     startY=null;distance=0;panel.classList.remove('pullDragging');panel.style.transform='';
   };
-  const close=()=>{overlay.classList.remove('open');reset()};
+  const close=()=>{if(overlayId==='summaryOverlay')closeOverviewMonthMenu();overlay.classList.remove('open');reset()};
   panel.addEventListener('touchstart',event=>{
     const monthEdge=overlayId==='summaryOverlay'&&overviewMode==='month'&&annualDrilldownMonth&&event.touches[0].clientX<=28;
-    if(monthEdge||panel.scrollTop>0||event.target.closest('.quick,.keypad,input,select,textarea')){reset();return}
+    if(monthEdge||panel.scrollTop>0||event.target.closest('.quick,.keypad,.overviewMonthControl,input,select,textarea')){reset();return}
     startY=event.touches[0].clientY;distance=0;panel.classList.add('pullDragging');
   },{passive:true});
   panel.addEventListener('touchmove',event=>{
@@ -1402,7 +1492,7 @@ $('saveTx').addEventListener('click',async()=>{
     else $('entryError').textContent='Chưa lưu được giao dịch. '+(error.message||'Anh kiểm tra kết nối rồi thử lại nhé.');
   }finally{savingTransaction=false;updateSaveAvailability();button.textContent='Lưu giao dịch'}
 });
-$('summaryBtn').addEventListener('click',async()=>{closeCategory();addPull.close();summaryPull.reset();overviewMode='month';overviewPeriod={year:currentYear,month:current};annualDrilldownMonth=null;annualSelectedMonth=null;renderOverviewMonthOptions();$('summaryOverlay').classList.add('open');document.querySelector('#summaryOverlay .summaryPanel').scrollTop=0;await renderMonthlyOverview()});
+$('summaryBtn').addEventListener('click',async()=>{closeCategory();addPull.close();summaryPull.reset();overviewMode='month';overviewPeriod={year:currentYear,month:current};annualDrilldownMonth=null;annualSelectedMonth=null;closeOverviewMonthMenu();$('summaryOverlay').classList.add('open');document.querySelector('#summaryOverlay .summaryPanel').scrollTop=0;await renderMonthlyOverview()});
 $('closeSummary').addEventListener('click',()=>summaryPull.close());
 $('summaryOverlay').addEventListener('click',e=>{if(e.target===$('summaryOverlay'))summaryPull.close()});
 bindStatusLongPress();
